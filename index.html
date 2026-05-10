@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>2:13</title>
+
+<style>
+
+body{
+margin:0;
+background:#050505;
+color:#eaeaea;
+font-family:Arial;
+display:flex;
+justify-content:center;
+padding:30px;
+overflow-x:hidden;
+}
+
+#game{
+width:950px;
+background:#0f0f0f;
+border:1px solid #2a2a2a;
+border-radius:18px;
+padding:25px;
+position:relative;
+box-shadow:0 0 40px rgba(0,0,0,0.7);
+}
+
+#start{
+text-align:center;
+padding:40px 0;
+}
+
+#start h1{
+font-size:64px;
+margin-bottom:10px;
+letter-spacing:3px;
+}
+
+#start p{
+color:#999;
+margin-bottom:30px;
+}
+
+#start button{
+font-size:24px;
+padding:18px 40px;
+background:#2a0f0f;
+color:#ff9b9b;
+border:none;
+border-radius:14px;
+cursor:pointer;
+transition:0.2s;
+}
+
+#start button:hover{
+transform:scale(1.03);
+background:#3a1414;
+}
+
+#ui{
+display:flex;
+justify-content:space-between;
+align-items:center;
+margin:10px 0;
+}
+
+#hudRight{
+display:flex;
+align-items:center;
+gap:12px;
+background:#111;
+padding:8px 12px;
+border-radius:10px;
+border:1px solid #2a2a2a;
+}
+
+#dice{
+width:60px;
+height:60px;
+background:#1b1b1b;
+border:1px solid #333;
+border-radius:12px;
+display:flex;
+align-items:center;
+justify-content:center;
+font-size:26px;
+}
+
+#roomImage{
+width:100%;
+height:380px;
+object-fit:cover;
+border-radius:14px;
+border:1px solid #333;
+filter:brightness(0.7) contrast(1.1);
+transition:0.3s;
+}
+
+#storyBox{
+background:#141414;
+border:1px solid #2a2a2a;
+border-radius:14px;
+padding:15px;
+margin:12px 0;
+min-height:90px;
+line-height:1.5;
+}
+
+#map{
+display:flex;
+gap:8px;
+margin:10px 0;
+flex-wrap:wrap;
+}
+
+.room{
+padding:8px 12px;
+background:#1a1a1a;
+border:1px solid #333;
+border-radius:10px;
+cursor:pointer;
+transition:0.2s;
+}
+
+.room:hover{
+background:#262626;
+}
+
+.room.active{
+background:#3a0f0f;
+border-color:#8b0000;
+}
+
+button{
+margin:5px;
+padding:10px 14px;
+background:#222;
+color:white;
+border:none;
+border-radius:10px;
+cursor:pointer;
+transition:0.2s;
+}
+
+button:hover{
+background:#333;
+}
+
+#combat{
+display:none;
+background:#1a0f0f;
+border:1px solid #552222;
+padding:12px;
+border-radius:12px;
+margin:10px 0;
+}
+
+#jumpscare{
+position:fixed;
+top:0;
+left:0;
+width:100%;
+height:100%;
+display:none;
+z-index:9999;
+pointer-events:none;
+}
+
+#jumpscare img{
+width:100%;
+height:100%;
+object-fit:cover;
+}
+
+#fear{
+color:#ff8080;
+}
+
+.glitch{
+animation:glitch 0.15s infinite;
+}
+
+@keyframes glitch{
+0%{transform:translate(1px,0);}
+50%{transform:translate(-1px,0);}
+100%{transform:translate(1px,0);}
+}
+
+</style>
+</head>
+
+<body>
+
+<div id="game">
+
+<div id="jumpscare"></div>
+
+<div id="start">
+<h1>2:13</h1>
+<p>You are the Resident.</p>
+<button onclick="start()">START GAME</button>
+</div>
+
+<div id="main" style="display:none;">
+
+<div id="ui">
+<div>Night: <span id="night">1</span>/5</div>
+
+<div id="hudRight">
+<div>Fear: <span id="fear">0</span>/15</div>
+<div id="dice">?</div>
+</div>
+</div>
+
+<img id="roomImage" src="bedroom.png">
+
+<div id="map">
+<div class="room active" onclick="move('bedroom',this)">Bedroom</div>
+<div class="room" onclick="move('hallway',this)">Hallway</div>
+<div class="room" onclick="move('kitchen',this)">Kitchen</div>
+<div class="room" onclick="move('bathroom',this)">Bathroom</div>
+</div>
+
+<div id="storyBox">
+You wake in the Bedroom at 2:13. A knock echoes through the apartment.
+</div>
+
+<div>
+<button onclick="investigate()">Investigate</button>
+<button onclick="listen()">Listen</button>
+<button onclick="hide()">Hide</button>
+<button onclick="waitAct()">Wait</button>
+</div>
+
+<div id="combat"></div>
+
+</div>
+
+</div>
+
+<script>
+
+/* =========================
+   CORE STATE
+========================= */
+
+let fear=0;
+let night=1;
+let actions=0;
+let room="bedroom";
+let inCombat=false;
+let streak=0;
+
+let tension=0;
+
+let roomMemory={};
+
+let habitCounter={
+investigate:0,
+hide:0,
+listen:0,
+wait:0
+};
+
+let enemyMemory={
+aggression:0,
+avoidance:0
+};
+
+let lastJumpscare=0;
+
+/* =========================
+   START
+========================= */
+
+function start(){
+
+document.getElementById("start").style.display="none";
+document.getElementById("main").style.display="block";
+
+story("The apartment feels wrong. Not dangerous. Familiar.");
+
+}
+
+/* =========================
+   DICE
+========================= */
+
+function roll(){
+return Math.floor(Math.random()*6)+1;
+}
+
+function dice(final,cb){
+
+let d=document.getElementById("dice");
+let i=0;
+
+let t=setInterval(()=>{
+
+d.innerText=Math.floor(Math.random()*6)+1;
+
+i++;
+
+if(i>10){
+clearInterval(t);
+d.innerText=final;
+cb(final);
+}
+
+},45);
+
+}
+
+/* =========================
+   STORY
+========================= */
+
+function story(t){
+document.getElementById("storyBox").innerText=t;
+}
+
+/* =========================
+   UPDATE
+========================= */
+
+function update(){
+
+document.getElementById("fear").innerText=Math.floor(fear);
+
+if(fear>=15){
+endGame();
+}
+
+}
+
+/* =========================
+   TENSION SYSTEM
+========================= */
+
+function addTension(v){
+
+tension += v + (fear*0.03);
+
+if(tension>=7){
+tensionEvent();
+tension=0;
+}
+
+}
+
+function tensionEvent(){
+
+let events=[
+
+"You realize you've already checked this room.",
+"A sound finishes a second too late.",
+"You forget what you were listening for.",
+"The apartment feels slightly rearranged.",
+"You stop trusting your memory for a moment.",
+"The silence feels intentional.",
+"You could swear the hallway moved.",
+"You hear movement inside the walls."
+
+];
+
+story(events[Math.floor(Math.random()*events.length)]);
+
+fear += 0.7;
+
+update();
+
+}
+
+/* =========================
+   ROOM MEMORY
+========================= */
+
+function updateRoomMemory(r){
+
+if(!roomMemory[r]){
+roomMemory[r]=0;
+}
+
+roomMemory[r]++;
+
+if(roomMemory[r]>=4){
+
+let msgs=[
+
+"The "+r+" feels wrong now.",
+"You don't remember the "+r+" looking like this.",
+"The "+r+" feels familiar in a bad way.",
+"You hesitate before entering the "+r+"."
+
+];
+
+story(msgs[Math.floor(Math.random()*msgs.length)]);
+
+fear += 0.5;
+
+}
+
+}
+
+/* =========================
+   JUMPSCARE
+========================= */
+
+function jumpscareCheck(){
+
+let now=Date.now();
+
+if(now-lastJumpscare<5000){
+return;
+}
+
+if(tension<5){
+return;
+}
+
+if(Math.random()<0.4){
+
+lastJumpscare=now;
+
+let imgs=["monster1.png","monster2.png","monster3.png"];
+
+let j=document.getElementById("jumpscare");
+
+j.innerHTML=
+"<img src='"+imgs[Math.floor(Math.random()*imgs.length)]+"'>";
+
+j.style.display="block";
+
+document.body.classList.add("glitch");
+
+setTimeout(()=>{
+j.style.display="none";
+document.body.classList.remove("glitch");
+},300);
+
+fear += 0.5;
+
+update();
+
+}
+
+}
+
+/* =========================
+   MOVEMENT
+========================= */
+
+function move(r,el){
+
+if(inCombat){
+story("You cannot move during combat.");
+return;
+}
+
+room=r;
+
+document.querySelectorAll(".room")
+.forEach(x=>x.classList.remove("active"));
+
+el.classList.add("active");
+
+document.getElementById("roomImage").src=r+".png";
+
+story("You enter the "+r+".");
+
+updateRoomMemory(r);
+
+horror(roll());
+
+}
+
+/* =========================
+   HORROR
+========================= */
+
+function horror(r){
+
+let low=[
+
+"The apartment creaks softly.",
+"You hear distant movement.",
+"The air feels slightly colder.",
+"You hear pipes shifting."
+
+];
+
+let mid=[
+
+"Something stops moving when you listen.",
+"The room feels subtly altered.",
+"You hear footsteps above you.",
+"A shadow almost forms."
+
+];
+
+let high=[
+
+"The silence reacts to you.",
+"You are being watched.",
+"It feels close now.",
+"You hear breathing behind you."
+
+];
+
+let pool=(fear<5)?low:(fear<10)?mid:high;
+
+story(pool[Math.floor(Math.random()*pool.length)]);
+
+fear += (r>=5)?1.1:0.7;
+
+addTension(1 + habitPressure());
+
+jumpscareCheck();
+
+if(
+!inCombat &&
+(room==="hallway" || room==="kitchen") &&
+Math.random()<0.28 + fear*0.01
+){
+enterCombat();
+}
+
+update();
+
+}
+
+/* =========================
+   HABITS
+========================= */
+
+function habitPressure(){
+
+return (
+habitCounter.investigate*0.18 +
+habitCounter.hide*0.25 +
+habitCounter.wait*0.2 +
+habitCounter.listen*0.15
+);
+
+}
+
+/* =========================
+   COMBAT
+========================= */
+
+function enterCombat(){
+
+if(inCombat) return;
+
+inCombat=true;
+
+enemyMemory.aggression +=
+habitCounter.investigate*0.1;
+
+enemyMemory.avoidance +=
+habitCounter.hide*0.1;
+
+document.getElementById("combat").style.display="block";
+
+document.getElementById("combat").innerHTML=`
+
+Something is HERE.<br><br>
+
+<button onclick="fight()">Fight</button>
+<button onclick="dodge()">Dodge</button>
+
+`;
+
+let states=[
+
+"It waits for your movement.",
+"It mimics your breathing.",
+"It stands completely still.",
+"It already knows where you are."
+
+];
+
+story(states[Math.floor(Math.random()*states.length)]);
+
+}
+
+/* EXIT COMBAT */
+
+function exitCombat(){
+
+inCombat=false;
+
+document.getElementById("combat").style.display="none";
+
+}
+
+/* =========================
+   FIGHT
+========================= */
+
+function fight(){
+
+dice(roll(),(r)=>{
+
+let success=[
+
+"You force it backward.",
+"It loses shape.",
+"You hit something real.",
+"It recoils violently."
+
+];
+
+let fail=[
+
+"You swing into nothing.",
+"It moves before you can react.",
+"It adapts instantly.",
+"You feel it watching your timing."
+
+];
+
+if(r>=4 || enemyMemory.avoidance>2){
+
+story(success[Math.floor(Math.random()*success.length)]);
+
+exitCombat();
+
+tension=Math.max(0,tension-2);
+
+}
+else{
+
+story(fail[Math.floor(Math.random()*fail.length)]);
+
+fear += 2;
+
+addTension(2);
+
+}
+
+enemyMemory.aggression += 0.2;
+
+progress();
+
+});
+
+}
+
+/* =========================
+   DODGE
+========================= */
+
+function dodge(){
+
+dice(roll(),(r)=>{
+
+if(r>=4 || enemyMemory.aggression>2){
+
+story("You break away from it.");
+
+exitCombat();
+
+tension=Math.max(0,tension-1);
+
+}
+else{
+
+story("It follows your movement.");
+
+fear += 1.5;
+
+addTension(2);
+
+}
+
+enemyMemory.avoidance += 0.2;
+
+progress();
+
+});
+
+}
+
+/* =========================
+   ACTIONS
+========================= */
+
+function investigate(){
+
+dice(roll(),(r)=>{
+
+habitCounter.investigate++;
+
+streak++;
+
+story("You search the "+room+".");
+
+horror(r);
+
+if(streak>=3){
+enterCombat();
+}
+
+progress();
+
+});
+
+}
+
+function listen(){
+
+dice(roll(),()=>{
+
+habitCounter.listen++;
+
+streak=0;
+
+story("You listen carefully.");
+
+horror(3);
+
+progress();
+
+});
+
+}
+
+function hide(){
+
+dice(roll(),(r)=>{
+
+habitCounter.hide++;
+
+streak=0;
+
+if(r<=3 || tension>6){
+
+story("You stay hidden.");
+
+addTension(1);
+
+}
+else{
+
+story("It already knows where you are.");
+
+fear += 1;
+
+enterCombat();
+
+}
+
+horror(r);
+
+progress();
+
+});
+
+}
+
+function waitAct(){
+
+habitCounter.wait++;
+
+story("Time passes too slowly.");
+
+addTension(1.5);
+
+horror(3);
+
+progress();
+
+}
+
+/* =========================
+   PROGRESSION
+========================= */
+
+function progress(){
+
+actions++;
+
+if(actions>=5){
+
+night++;
+
+actions=0;
+
+document.getElementById("night").innerText=night;
+
+let knocks=[
+
+"Knock... far away.",
+"Knock... in the hallway.",
+"Knock... outside your door.",
+"Knock... at your door.",
+"Knock... INSIDE."
+
+];
+
+story("Night "+night+": "+knocks[Math.min(night-1,4)]);
+
+fear += 0.8;
+
+update();
+
+if(night>5){
+showEnding();
+}
+
+}
+
+}
+
+/* =========================
+   ENDINGS
+========================= */
+
+function showEnding(){
+
+document.getElementById("main").style.display="none";
+
+let title="";
+let text="";
+
+if(habitCounter.hide>habitCounter.investigate+3){
+
+title="YOU WERE NEVER FOUND";
+
+text=
+"You spent so long hiding that eventually the apartment stopped seeing you.";
+
+}
+else if(habitCounter.investigate>8){
+
+title="YOU LOOKED TOO DEEP";
+
+text=
+"The apartment noticed your curiosity long before you noticed it.";
+
+}
+else if(enemyMemory.aggression>3){
+
+title="IT LEARNED YOU";
+
+text=
+"It adapted to your behavior faster than you adapted to it.";
+
+}
+else{
+
+title="YOU WERE TAKEN";
+
+text=
+"The apartment never wanted your body. Only your attention.";
+
+}
+
+document.body.innerHTML=`
+
+<div style="text-align:center;padding:50px;">
+
+<h1 style="color:#7CFF8A">${title}</h1>
+
+<p>${text}</p>
+
+<br>
+
+<button onclick="location.reload()">
+Play Again
+</button>
+
+</div>
+
+`;
+
+}
+
+/* =========================
+   GAME OVER
+========================= */
+
+function endGame(){
+
+document.body.innerHTML=`
+
+<div style="text-align:center;padding:60px;">
+
+<h1 style="color:#ff6b6b">THE APARTMENT NOTICED YOU</h1>
+
+<p>
+Fear stopped being a feeling a long time ago.
+</p>
+
+<br>
+
+<button onclick="location.reload()">
+Try Again
+</button>
+
+</div>
+
+`;
+
+}
+
+</script>
+
+</body>
+</html>
